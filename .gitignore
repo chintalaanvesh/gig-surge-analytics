@@ -1,0 +1,26 @@
+# n8n local exports (may contain credentials)
+*.n8n.json
+n8n-backup/
+
+# Environment / secrets
+.env
+.env.*
+secrets/
+credentials.json
+
+# OS artifacts
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Logs
+*.log
+logs/
+
+# Node (if you add any tooling)
+node_modules/

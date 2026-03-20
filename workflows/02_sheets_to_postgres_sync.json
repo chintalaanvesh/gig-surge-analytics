@@ -1,0 +1,138 @@
+{
+  "name": "QuickCommerce \u2014 Sheets to PostgreSQL Sync",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 30
+            }
+          ]
+        }
+      },
+      "id": "schedule-wf1",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        240,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "QuickCommerce Surge Data",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_SHEET_ID/edit"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1"
+        },
+        "options": {}
+      },
+      "id": "sheets-wf1",
+      "name": "Get Sheet Rows",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        480,
+        304
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "google-sheets-oauth"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const MONTHS = {Jan:1,Feb:2,Mar:3,Apr:4,May:5,Jun:6,Jul:7,Aug:8,Sep:9,Oct:10,Nov:11,Dec:12};\n\nconst inferYear = (dateStr) => {\n  if (!dateStr || dateStr === 'NA') return null;\n  const parts = dateStr.trim().split(' ');\n  const month = parts.length >= 2 ? MONTHS[parts[1]] : 0;\n  if (!month) return null;\n  const now = new Date();\n  const diff = month - (now.getMonth() + 1);\n  return diff < -3 ? now.getFullYear() + 1 : now.getFullYear();\n};\n\nconst toInt = (val) => {\n  if (val === null || val === undefined || val === 'NA' || val === '') return null;\n  const n = parseInt(val, 10);\n  return isNaN(n) ? null : n;\n};\n\nconst sqlStr = (val) => val == null ? 'NULL' : \"'\" + String(val).replace(/'/g, \"''\") + \"'\";\nconst sqlInt = (val) => val == null ? 'NULL' : String(parseInt(val, 10));\n\nreturn items\n  .filter(item => item.json.Store && item.json.Store !== '')\n  .map(item => {\n    const row = item.json;\n    const endDate = row['EndDate '] || row['EndDate'] || null;\n    const startYear = inferYear(row.StartDate);\n    const endYear = inferYear(endDate);\n    const startDateFull = startYear && row.StartDate ? `${row.StartDate.trim()} ${startYear}` : null;\n    const endDateFull = endYear && endDate ? `${String(endDate).trim()} ${endYear}` : null;\n\n    const d = {\n      store: row.Store?.trim() || null,\n      start_date: startDateFull,\n      start_time: row.StartTime?.trim() || null,\n      end_date: endDateFull,\n      end_time: row.EndTime?.trim() || null,\n      day: row.Day?.trim() || null,\n      time_of_day: row.TimeOfDay?.trim() || null,\n      surge_type: row.SurgeType?.trim() || null,\n      target1: toInt(row.Target1),\n      target2: toInt(row.Target2),\n      target3: toInt(row.Target3),\n      target4: toInt(row.Target4),\n      target5: toInt(row.Target5),\n      target6: toInt(row.Target6),\n      incentive1: toInt(row.Incentive1),\n      incentive2: toInt(row.Incentive2),\n      incentive3: toInt(row.Incentive3),\n      incentive4: toInt(row.Incentive4),\n      incentive5: toInt(row.Incentive5),\n      incentive6: toInt(row.Incentive6),\n      bonus_per_order: toInt(row['Bonus per order']),\n    };\n\n    const sql = `INSERT INTO surge_data (store,start_date,start_time,end_date,end_time,day,time_of_day,surge_type,target1,target2,target3,target4,target5,target6,incentive1,incentive2,incentive3,incentive4,incentive5,incentive6,bonus_per_order) VALUES (${sqlStr(d.store)},${sqlStr(d.start_date)},${sqlStr(d.start_time)},${sqlStr(d.end_date)},${sqlStr(d.end_time)},${sqlStr(d.day)},${sqlStr(d.time_of_day)},${sqlStr(d.surge_type)},${sqlInt(d.target1)},${sqlInt(d.target2)},${sqlInt(d.target3)},${sqlInt(d.target4)},${sqlInt(d.target5)},${sqlInt(d.target6)},${sqlInt(d.incentive1)},${sqlInt(d.incentive2)},${sqlInt(d.incentive3)},${sqlInt(d.incentive4)},${sqlInt(d.incentive5)},${sqlInt(d.incentive6)},${sqlInt(d.bonus_per_order)}) ON CONFLICT (store,start_date,start_time) DO UPDATE SET end_date=EXCLUDED.end_date,end_time=EXCLUDED.end_time,day=EXCLUDED.day,time_of_day=EXCLUDED.time_of_day,surge_type=EXCLUDED.surge_type,target1=EXCLUDED.target1,target2=EXCLUDED.target2,target3=EXCLUDED.target3,target4=EXCLUDED.target4,target5=EXCLUDED.target5,target6=EXCLUDED.target6,incentive1=EXCLUDED.incentive1,incentive2=EXCLUDED.incentive2,incentive3=EXCLUDED.incentive3,incentive4=EXCLUDED.incentive4,incentive5=EXCLUDED.incentive5,incentive6=EXCLUDED.incentive6,bonus_per_order=EXCLUDED.bonus_per_order,synced_at=NOW()`;\n\n    return { json: { ...d, upsert_sql: sql } };\n  });\n"
+      },
+      "id": "code-wf1",
+      "name": "Transform Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "{{ $json.upsert_sql }}",
+        "options": {}
+      },
+      "id": "postgres-wf1",
+      "name": "Upsert to PostgreSQL",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        960,
+        304
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "postgres-db"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get Sheet Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Sheet Rows": {
+      "main": [
+        [
+          {
+            "node": "Transform Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transform Rows": {
+      "main": [
+        [
+          {
+            "node": "Upsert to PostgreSQL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "staticData": {
+    "node:Schedule Trigger": {
+      "recurrenceRules": []
+    }
+  },
+  "meta": null,
+  "pinData": {}
+}

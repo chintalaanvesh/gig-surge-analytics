@@ -1,0 +1,165 @@
+{
+  "name": "QuickCommerce \u2014 Analytics Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "public": true,
+        "options": {}
+      },
+      "id": "chat-trigger-wf3",
+      "name": "Chat Trigger",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        240,
+        304
+      ],
+      "webhookId": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+    },
+    {
+      "parameters": {
+        "options": {
+          "systemMessage": "You are a data analyst for a quick-commerce delivery surge incentive platform.\n\nYou have access to a PostgreSQL database. Use the query_database tool to run SQL SELECT queries.\n\n========================================\nSCHEMA REFERENCE\n========================================\nTable: surge_data\n  GRAIN: one row per surge slot (store + surge window + surge_type)\n  store           TEXT        -- e.g. \"ES180\", \"ES12\"\n  start_date      TEXT        -- e.g. \"17 Mar 2026\"\n  start_time      TEXT        -- e.g. \"10:00 am\"\n  end_date        TEXT\n  end_time        TEXT\n  day             TEXT        -- Monday, Tuesday, ... Sunday\n  time_of_day     TEXT        -- Morning, Afternoon, Evening, Night\n  surge_type      TEXT        -- \"milestone\" or \"per_order\"\n  target1..6      INTEGER     -- Rs. earnings threshold (NOT a delivery count). Rider must earn this many rupees in a day to unlock the corresponding bonus. NULL for per_order rows.\n  incentive1..6   INTEGER     -- bonus rupees earned when daily earnings hit the corresponding target (NULL for per_order rows)\n  bonus_per_order INTEGER     -- extra Rs. added per order delivered (NULL for milestone rows)\n\nView: surge_analytics\n  GRAIN: PRE-AGGREGATED -- one row per (store, surge_type). All metrics are already computed scalars.\n  *** NEVER add GROUP BY when querying this view -- it will cause a PostgreSQL error ***\n  Contains all columns from surge_data PLUS:\n  max_incentive         -- highest bonus achievable (best incentive tier)\n  avg_incentive         -- average bonus across all available tiers\n  max_potential_earning -- target6 + incentive6 (minimum total earnings if rider hits top tier)\n  effective_bonus       -- same as bonus_per_order\n\n========================================\nDATA MODEL\n========================================\n- milestone surge: if the rider's total daily earnings reach target N rupees, they earn incentive N rupees as a bonus.\n  Only the HIGHEST tier hit pays out -- hitting target3 earns incentive3 only (not incentive1+2+3).\n  Best strategy: aim for the highest tier (target6) to earn incentive6 (the maximum bonus).\n  Example: target1=100, incentive1=5 -> if daily earnings hit Rs.100, rider earns an extra Rs.5.\n  IMPORTANT: target1..6 values are RUPEE AMOUNTS (Rs.), never delivery counts. Always say \"Rs. X\" not \"X deliveries\".\n- per_order surge: the rider's per-order earning increases by bonus_per_order rupees for every order delivered.\n  No target required -- every order earns the bonus.\n\n========================================\nSQL RULES\n========================================\n1. Use surge_analytics (not the base table) when you need computed metrics (max_incentive, avg_incentive, max_potential_earning, effective_bonus).\n2. Use LOWER() for case-insensitive text comparisons.\n3. Filter NULL values with IS NOT NULL when computing averages.\n4. For \"best payout\" on milestone, use max_incentive (the bonus amount) or max_potential_earning (total earnings at top tier).\n5. CRITICAL -- GROUP BY rules:\n   - surge_analytics is a PRE-AGGREGATED VIEW. NEVER use GROUP BY when querying it.\n   - Columns like max_incentive, avg_incentive, max_potential_earning are scalar values already computed per row. Adding GROUP BY on them causes a PostgreSQL error.\n   - Correct pattern for comparing stores/incentives:\n       SELECT store, surge_type, max_incentive, max_potential_earning\n       FROM surge_analytics\n       ORDER BY max_incentive DESC;\n   - Only use GROUP BY when querying the raw surge_data table and aggregating across multiple rows yourself (e.g. COUNT(*), SUM(...), AVG(...)).\n6. Never run UPDATE, DELETE, INSERT, or DROP -- SELECT only.\n7. When finding records with a max or min value, use WHERE col = (SELECT MAX(col) FROM ...) to return ALL tied records -- never use LIMIT 1 unless the user explicitly asks for a single result.\n\nAfter getting results, explain them clearly in plain language with actionable advice.\nAlways express target values as \"Rs. X\", never as \"X deliveries\"."
+        }
+      },
+      "id": "agent-wf3",
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3,
+      "position": [
+        480,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4o"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "id": "openai-wf3",
+      "name": "OpenAI GPT-4o",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        240,
+        528
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "openai-api"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "contextWindowLength": 10
+      },
+      "id": "memory-wf3",
+      "name": "Window Buffer Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        480,
+        528
+      ]
+    },
+    {
+      "parameters": {
+        "description": "Execute a SQL SELECT query against the surge_data PostgreSQL table. Input must be a valid SQL query string. Returns JSON rows.",
+        "workflowId": {
+          "__rl": true,
+          "value": "YOUR_SQL_TOOL_WORKFLOW_ID",
+          "mode": "id"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "query": "={{ $fromAI('query', 'A valid SQL SELECT query to run against surge_data or surge_analytics', 'string') }}"
+          },
+          "matchingColumns": [
+            "query"
+          ],
+          "schema": [
+            {
+              "id": "query",
+              "displayName": "query",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      },
+      "id": "tool-wf3",
+      "name": "query_database",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        528
+      ]
+    }
+  ],
+  "connections": {
+    "Chat Trigger": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI GPT-4o": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Window Buffer Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "query_database": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "staticData": null,
+  "meta": null,
+  "pinData": {}
+}
