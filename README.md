@@ -1,11 +1,11 @@
 # Gig Surge Analytics
 
-> An end-to-end n8n automation system that ingests delivery incentive screenshots, extracts structured surge data via GPT-4o Vision, syncs to PostgreSQL, and exposes a conversational AI agent so riders can query their earnings data in plain English.
+> End-to-end pipeline that turns ephemeral delivery surge screenshots into a queryable database — with a conversational AI agent so riders can ask earnings questions in plain English.
 
-![n8n](https://img.shields.io/badge/n8n-automation-orange?logo=n8n)
-![OpenAI GPT-4o](https://img.shields.io/badge/OpenAI-GPT--4o-412991?logo=openai)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-13%2B-336791?logo=postgresql)
-![Google Sheets](https://img.shields.io/badge/Google_Sheets-staging-34A853?logo=googlesheets)
+![n8n](https://img.shields.io/badge/n8n-EA4B71?logo=n8n&logoColor=white&style=flat-square)
+![OpenAI GPT-4o](https://img.shields.io/badge/GPT--4o_Vision-412991?logo=openai&logoColor=white&style=flat-square)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL_13%2B-336791?logo=postgresql&logoColor=white&style=flat-square)
+![Google Sheets](https://img.shields.io/badge/Google_Sheets-34A853?logo=googlesheets&logoColor=white&style=flat-square)
 
 ---
 
