@@ -45,6 +45,16 @@ flowchart TD
     H -->|Plain English Answer| G
 ```
 
+## Workflow Canvas
+
+**Image Extraction Pipeline** (Workflow 01 + 02)
+
+![Zepto Image Extraction — n8n Workflow](assets/image-extraction-workflow.png)
+
+**Analytics Agent + SQL Sub-workflow** (Workflow 03 + 04)
+
+![Zepto Analytics Agent — n8n Workflow](assets/analytics-agent-workflow.png)
+
 ---
 
 ## Workflow Breakdown
